@@ -8,6 +8,7 @@ import {
   Volume2,
   VolumeX,
   Heart,
+  ListMusic,
 } from 'lucide-react';
 import { PlayerState } from '../types/music';
 import { formatTime } from '../utils/audioUtils';
@@ -26,6 +27,7 @@ interface PlayerProps {
   likedSongs: string[];
   onToggleLike: (trackId: string) => void;
   coverArt?: string;
+  onOpenQueue?: () => void;
 }
 
 export function Player({
@@ -41,6 +43,7 @@ export function Player({
   likedSongs,
   onToggleLike,
   coverArt,
+  onOpenQueue,
 }: PlayerProps) {
   const { currentTrack, isPlaying, currentTime, duration, volume, isMuted, isShuffled, repeatMode } = playerState;
 
@@ -74,7 +77,12 @@ export function Player({
     <div className="h-20 bg-gray-900 border-t border-gray-800 px-4 flex items-center justify-between">
       {/* Current Track Info */}
       <div className="flex items-center space-x-4 w-1/4 min-w-0">
-        <div className="w-12 h-12 bg-gray-700 rounded overflow-hidden flex items-center justify-center">
+        <button
+          onClick={onOpenQueue}
+          className="w-12 h-12 bg-gray-700 rounded overflow-hidden flex items-center justify-center hover:opacity-90 transition-opacity"
+          aria-label="Ouvrir la file d’attente"
+          title="Ouvrir la file d’attente"
+        >
           <CoverArt
             src={coverArt}
             alt={`Pochette de ${currentTrack.album}`}
@@ -85,20 +93,27 @@ export function Player({
               </span>
             }
           />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium text-white truncate">
+        </button>
+        <button
+          onClick={onOpenQueue}
+          className="min-w-0 flex-1 text-left"
+          aria-label="Ouvrir la file d’attente"
+          title="Ouvrir la file d’attente"
+        >
+          <div className="text-sm font-medium text-white truncate hover:underline">
             {currentTrack.title}
           </div>
-          <div className="text-xs text-gray-400 truncate">
+          <div className="text-xs text-gray-400 truncate hover:underline">
             {currentTrack.artist}
           </div>
-        </div>
+        </button>
         <button
           onClick={() => onToggleLike(currentTrack.id)}
           className={`transition-colors ${
             isLiked ? 'text-green-500' : 'text-gray-400 hover:text-white'
           }`}
+          aria-label={isLiked ? 'Retirer des titres aimés' : 'Ajouter aux titres aimés'}
+          title={isLiked ? 'Retirer des titres aimés' : 'Ajouter aux titres aimés'}
         >
           <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
         </button>
@@ -180,8 +195,18 @@ export function Player({
       {/* Volume Control */}
       <div className="flex items-center space-x-2 w-1/4 justify-end">
         <button
+          onClick={onOpenQueue}
+          className="text-gray-400 hover:text-white transition-colors"
+          aria-label="Ouvrir la file d’attente"
+          title="File d’attente"
+        >
+          <ListMusic className="w-4 h-4" />
+        </button>
+        <button
           onClick={onToggleMute}
           className="text-gray-400 hover:text-white transition-colors"
+          aria-label={isMuted || volume === 0 ? 'Réactiver le son' : 'Couper le son'}
+          title={isMuted || volume === 0 ? 'Réactiver le son' : 'Couper le son'}
         >
           {isMuted || volume === 0 ? (
             <VolumeX className="w-4 h-4" />

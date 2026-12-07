@@ -1,4 +1,4 @@
-import { Home, Library, Heart, Settings, Plus, Music } from 'lucide-react';
+import { Home, Library, Heart, Settings, Plus, Music, ListMusic } from 'lucide-react';
 import { ViewType, Playlist } from '../types/music';
 
 interface SidebarProps {
@@ -21,6 +21,7 @@ export function Sidebar({
   const mainNavItems = [
     { id: 'home' as ViewType, icon: Home, label: 'Accueil' },
     { id: 'library' as ViewType, icon: Library, label: 'Ma bibliothèque' },
+    { id: 'queue' as ViewType, icon: ListMusic, label: 'Lecture en cours' },
     { id: 'liked' as ViewType, icon: Heart, label: 'Titres aimés' },
     { id: 'settings' as ViewType, icon: Settings, label: 'Paramètres' },
   ];

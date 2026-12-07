@@ -51,4 +51,4 @@ export interface Album {
   year?: number;
 }
 
-export type ViewType = 'home' | 'library' | 'liked' | 'settings' | 'playlist' | 'album' | 'artist';
+export type ViewType = 'home' | 'library' | 'liked' | 'settings' | 'playlist' | 'album' | 'artist' | 'queue';

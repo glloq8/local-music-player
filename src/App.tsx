@@ -8,13 +8,14 @@ import { SettingsView } from './components/views/SettingsView';
 import { PlaylistView } from './components/views/PlaylistView';
 import { AlbumView } from './components/views/AlbumView';
 import { ArtistView } from './components/views/ArtistView';
+import { NowPlayingView } from './components/views/NowPlayingView';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { Track, Playlist, ViewType, MusicLibrary, Album } from './types/music';
 import { getAlbumId, groupTracksByAlbum } from './utils/albumUtils';
 import { deleteAudioFiles, getAudioFile, saveAudioFile } from './utils/audioStore';
 
-const BASE_VIEWS: ViewType[] = ['home', 'library', 'liked', 'settings'];
+const BASE_VIEWS: ViewType[] = ['home', 'library', 'liked', 'settings', 'queue'];
 
 interface Route {
   view: ViewType;
@@ -394,6 +395,17 @@ function App() {
       || playerState.currentTrack.coverArt
     : undefined;
 
+  useEffect(() => {
+    const defaultTitle = 'Lecteur de musique local';
+
+    if (playerState.currentTrack) {
+      document.title = `${playerState.currentTrack.title} - ${playerState.currentTrack.artist}`;
+      return;
+    }
+
+    document.title = defaultTitle;
+  }, [playerState.currentTrack]);
+
   const renderCurrentView = () => {
     switch (currentView) {
       case 'home':
@@ -501,6 +513,18 @@ function App() {
             <p className="text-gray-400">Artiste introuvable</p>
           </div>
         );
+      case 'queue':
+        return (
+          <NowPlayingView
+            queue={playerState.queue}
+            currentTrack={playerState.currentTrack}
+            isPlaying={playerState.isPlaying}
+            onTrackPlay={handleTrackPlay}
+            onTogglePlayPause={togglePlayPause}
+            likedSongs={musicLibrary.likedSongs}
+            onToggleLike={handleToggleLike}
+          />
+        );
       default:
         return null;
     }
@@ -536,6 +560,7 @@ function App() {
         likedSongs={musicLibrary.likedSongs}
         onToggleLike={handleToggleLike}
         coverArt={currentTrackCover}
+        onOpenQueue={() => setCurrentView('queue')}
       />
     </div>
   );
