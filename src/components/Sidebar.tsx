@@ -1,5 +1,4 @@
-import React from 'react';
-import { Home, Search, Library, Heart, Settings, Plus, Music } from 'lucide-react';
+import { Home, Library, Heart, Settings, Plus, Music } from 'lucide-react';
 import { ViewType, Playlist } from '../types/music';
 
 interface SidebarProps {
@@ -20,10 +19,10 @@ export function Sidebar({
   onSelectPlaylist 
 }: SidebarProps) {
   const mainNavItems = [
-    { id: 'home' as ViewType, icon: Home, label: 'Home' },
-    { id: 'library' as ViewType, icon: Library, label: 'Your Library' },
-    { id: 'liked' as ViewType, icon: Heart, label: 'Liked Songs' },
-    { id: 'settings' as ViewType, icon: Settings, label: 'Settings' },
+    { id: 'home' as ViewType, icon: Home, label: 'Accueil' },
+    { id: 'library' as ViewType, icon: Library, label: 'Ma bibliothèque' },
+    { id: 'liked' as ViewType, icon: Heart, label: 'Titres aimés' },
+    { id: 'settings' as ViewType, icon: Settings, label: 'Paramètres' },
   ];
 
   return (
@@ -32,7 +31,7 @@ export function Sidebar({
       <div className="p-6">
         <div className="flex items-center space-x-2">
           <Music className="w-8 h-8 text-green-500" />
-          <span className="text-xl font-bold text-white">Music Player</span>
+          <span className="text-xl font-bold text-white">Lecteur de musique</span>
         </div>
       </div>
 
@@ -66,7 +65,7 @@ export function Sidebar({
           <button
             onClick={onCreatePlaylist}
             className="p-1 text-gray-400 hover:text-white transition-colors"
-            title="Create Playlist"
+            title="Créer une playlist"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -88,7 +87,7 @@ export function Sidebar({
             >
               <div className="truncate">{playlist.name}</div>
               <div className="text-xs text-gray-500 truncate">
-                {playlist.tracks.length} songs
+                {playlist.tracks.length} {playlist.tracks.length === 1 ? 'titre' : 'titres'}
               </div>
             </button>
           ))}

@@ -1,10 +1,18 @@
 import { Track, Album } from '../types/music';
 
-export function groupTracksByAlbum(tracks: Track[]): Album[] {
+export function getAlbumId(track: Pick<Track, 'artist' | 'album'>): string {
+  return `${track.artist}-${track.album}`;
+}
+
+export function groupTracksByAlbum(
+  tracks: Track[],
+  albumCovers: Record<string, string> = {}
+): Album[] {
   const albumMap = new Map<string, Album>();
 
   tracks.forEach(track => {
-    const albumKey = `${track.artist}-${track.album}`;
+    const albumKey = getAlbumId(track);
+    const customCover = albumCovers[albumKey];
     
     if (!albumMap.has(albumKey)) {
       albumMap.set(albumKey, {
@@ -12,15 +20,17 @@ export function groupTracksByAlbum(tracks: Track[]): Album[] {
         name: track.album,
         artist: track.artist,
         tracks: [],
-        coverArt: track.coverArt,
+        coverArt: customCover || track.coverArt,
       });
     }
 
     const album = albumMap.get(albumKey)!;
     album.tracks.push(track);
     
-    // Use the first track's cover art if available
-    if (!album.coverArt && track.coverArt) {
+    // Prefer manually chosen artwork, then the first track cover available.
+    if (customCover) {
+      album.coverArt = customCover;
+    } else if (!album.coverArt && track.coverArt) {
       album.coverArt = track.coverArt;
     }
   });

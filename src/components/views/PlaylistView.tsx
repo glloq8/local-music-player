@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Music, Edit2, Trash2, Plus } from 'lucide-react';
 import { Track, Playlist } from '../../types/music';
 import { TrackList } from '../TrackList';
+import { CoverArt } from '../CoverArt';
 
 interface PlaylistViewProps {
   playlist: Playlist;
@@ -30,7 +31,6 @@ export function PlaylistView({
   onUpdatePlaylist,
   onDeletePlaylist,
   onAddToPlaylist,
-  onRemoveFromPlaylist,
 }: PlaylistViewProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(playlist.name);
@@ -57,7 +57,7 @@ export function PlaylistView({
   };
 
   const handleDeletePlaylist = () => {
-    if (window.confirm(`Are you sure you want to delete "${playlist.name}"?`)) {
+    if (window.confirm(`Voulez-vous vraiment supprimer « ${playlist.name} » ?`)) {
       onDeletePlaylist(playlist.id);
     }
   };
@@ -66,8 +66,13 @@ export function PlaylistView({
     <div className="p-6">
       {/* Header */}
       <div className="flex items-center space-x-6 mb-8">
-        <div className="w-48 h-48 bg-gradient-to-br from-purple-600 to-blue-800 rounded-lg flex items-center justify-center">
-          <Music className="w-24 h-24 text-white" />
+        <div className="w-48 h-48 bg-gradient-to-br from-purple-600 to-blue-800 rounded-lg overflow-hidden flex items-center justify-center">
+          <CoverArt
+            src={playlist.coverArt || playlistTracks[0]?.coverArt}
+            alt={`Pochette de ${playlist.name}`}
+            className="w-full h-full object-cover"
+            fallback={<Music className="w-24 h-24 text-white" />}
+          />
         </div>
         <div className="flex-1">
           <p className="text-sm font-medium text-white uppercase tracking-wider">Playlist</p>
@@ -79,13 +84,13 @@ export function PlaylistView({
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 className="text-4xl font-bold bg-transparent text-white border-b border-gray-600 focus:border-green-500 outline-none"
-                placeholder="Playlist name"
+                placeholder="Nom de la playlist"
               />
               <textarea
                 value={editDescription}
                 onChange={(e) => setEditDescription(e.target.value)}
                 className="w-full bg-gray-800 text-gray-300 rounded p-2 resize-none focus:outline-none focus:ring-2 focus:ring-green-500"
-                placeholder="Add a description"
+                placeholder="Ajouter une description"
                 rows={2}
               />
               <div className="flex space-x-2">
@@ -93,13 +98,13 @@ export function PlaylistView({
                   onClick={handleSaveEdit}
                   className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded text-sm transition-colors"
                 >
-                  Save
+                  Enregistrer
                 </button>
                 <button
                   onClick={handleCancelEdit}
                   className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded text-sm transition-colors"
                 >
-                  Cancel
+                  Annuler
                 </button>
               </div>
             </div>
@@ -110,7 +115,7 @@ export function PlaylistView({
                 <p className="text-gray-400 mb-2">{playlist.description}</p>
               )}
               <p className="text-gray-400">
-                {playlistTracks.length} {playlistTracks.length === 1 ? 'song' : 'songs'}
+                {playlistTracks.length} {playlistTracks.length === 1 ? 'titre' : 'titres'}
               </p>
               
               <div className="flex items-center space-x-4 mt-4">
@@ -119,7 +124,7 @@ export function PlaylistView({
                   className="flex items-center space-x-2 px-4 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded transition-colors"
                 >
                   <Edit2 className="w-4 h-4" />
-                  <span>Edit</span>
+                  <span>Modifier</span>
                 </button>
                 
                 <button
@@ -127,7 +132,7 @@ export function PlaylistView({
                   className="flex items-center space-x-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded transition-colors"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Add Songs</span>
+                  <span>Ajouter des titres</span>
                 </button>
                 
                 <button
@@ -135,7 +140,7 @@ export function PlaylistView({
                   className="flex items-center space-x-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
-                  <span>Delete</span>
+                  <span>Supprimer</span>
                 </button>
               </div>
             </>
@@ -146,7 +151,7 @@ export function PlaylistView({
       {/* Add Tracks Section */}
       {showAddTracks && (
         <div className="bg-gray-900 rounded-lg p-4 mb-6">
-          <h3 className="text-lg font-semibold text-white mb-4">Add Songs to Playlist</h3>
+          <h3 className="text-lg font-semibold text-white mb-4">Ajouter des titres à la playlist</h3>
           {availableTracks.length > 0 ? (
             <div className="max-h-64 overflow-y-auto space-y-1">
               {availableTracks.map((track) => (
@@ -162,13 +167,13 @@ export function PlaylistView({
                     onClick={() => onAddToPlaylist(playlist.id, track.id)}
                     className="ml-4 px-3 py-1 bg-green-600 hover:bg-green-700 text-white text-sm rounded transition-colors"
                   >
-                    Add
+                    Ajouter
                   </button>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-gray-400">All available songs are already in this playlist.</p>
+            <p className="text-gray-400">Tous les titres disponibles sont déjà dans cette playlist.</p>
           )}
         </div>
       )}
@@ -189,9 +194,10 @@ export function PlaylistView({
       ) : (
         <div className="text-center py-12">
           <Music className="w-16 h-16 text-gray-600 mx-auto mb-4" />
-          <p className="text-gray-400 text-lg mb-2">This playlist is empty</p>
+          <p className="text-gray-400 text-lg mb-2">Cette playlist est vide</p>
           <p className="text-gray-500">
-            Add some songs to get started. Click "Add Songs" above to browse your library.
+            Ajoutez quelques titres pour commencer. Cliquez sur « Ajouter des titres » ci-dessus pour
+            parcourir votre bibliothèque.
           </p>
         </div>
       )}

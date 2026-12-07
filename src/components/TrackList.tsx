@@ -1,7 +1,7 @@
-import React from 'react';
-import { Play, Pause, Heart, MoreHorizontal } from 'lucide-react';
+import { Play, Pause, Heart, Music } from 'lucide-react';
 import { Track } from '../types/music';
 import { formatTime } from '../utils/audioUtils';
+import { CoverArt } from './CoverArt';
 
 interface TrackListProps {
   tracks: Track[];
@@ -36,13 +36,13 @@ export function TrackList({
     <div className="space-y-1">
       {/* Header */}
       <div className="grid grid-cols-12 gap-4 px-4 py-2 text-xs font-medium text-gray-400 uppercase tracking-wider border-b border-gray-800">
-        <div className="col-span-1 text-center">{showIndex ? '#' : 'Track'}</div>
-        <div className="col-span-6">Title</div>
+        <div className="col-span-1 text-center">{showIndex ? '#' : 'N°'}</div>
+        <div className="col-span-6">Titre</div>
         <div className="col-span-3">Album</div>
         <div className="col-span-1 text-center">
           <Heart className="w-4 h-4 mx-auto" />
         </div>
-        <div className="col-span-1 text-right">Duration</div>
+        <div className="col-span-1 text-right">Durée</div>
       </div>
 
       {/* Track List */}
@@ -82,16 +82,26 @@ export function TrackList({
               )}
             </div>
 
-            {/* Title & Artist */}
-            <div className="col-span-6 flex flex-col justify-center min-w-0">
-              <div
-                className={`font-medium truncate ${
-                  isCurrentTrack ? 'text-green-500' : 'text-white'
-                }`}
-              >
-                {track.title}
+            {/* Cover, Title & Artist */}
+            <div className="col-span-6 flex items-center space-x-3 min-w-0">
+              <div className="w-9 h-9 flex-shrink-0 rounded overflow-hidden bg-gray-800 flex items-center justify-center">
+                <CoverArt
+                  src={track.coverArt}
+                  alt={`Pochette de ${track.album}`}
+                  className="w-full h-full object-cover"
+                  fallback={<Music className="w-4 h-4 text-gray-500" />}
+                />
               </div>
-              <div className="text-sm text-gray-400 truncate">{track.artist}</div>
+              <div className="flex flex-col justify-center min-w-0">
+                <div
+                  className={`font-medium truncate ${
+                    isCurrentTrack ? 'text-green-500' : 'text-white'
+                  }`}
+                >
+                  {track.title}
+                </div>
+                <div className="text-sm text-gray-400 truncate">{track.artist}</div>
+              </div>
             </div>
 
             {/* Album */}

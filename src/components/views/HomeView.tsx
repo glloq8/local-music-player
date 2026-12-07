@@ -1,4 +1,3 @@
-import React from 'react';
 import { Track } from '../../types/music';
 import { TrackList } from '../TrackList';
 
@@ -24,13 +23,13 @@ export function HomeView({
   return (
     <div className="p-6">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-white mb-2">Good evening</h1>
-        <p className="text-gray-400">Welcome back to your music</p>
+        <h1 className="text-3xl font-bold text-white mb-2">Bonsoir</h1>
+        <p className="text-gray-400">Content de vous revoir</p>
       </div>
 
       {recentTracks.length > 0 && (
         <div className="mb-8">
-          <h2 className="text-xl font-semibold text-white mb-4">Recently Played</h2>
+          <h2 className="text-xl font-semibold text-white mb-4">Écoutés récemment</h2>
           <div className="bg-gray-900 rounded-lg overflow-hidden">
             <TrackList
               tracks={recentTracks.slice(0, 10)}
@@ -48,9 +47,10 @@ export function HomeView({
 
       {recentTracks.length === 0 && (
         <div className="text-center py-12">
-          <p className="text-gray-400 text-lg mb-4">No music loaded yet</p>
+          <p className="text-gray-400 text-lg mb-4">Aucune musique chargée pour le moment</p>
           <p className="text-gray-500">
-            Go to Settings to select your music folder and start listening!
+            Rendez-vous dans les Paramètres pour choisir votre dossier de musique et commencer
+            l’écoute !
           </p>
         </div>
       )}

@@ -1,25 +1,37 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 export function useLocalStorage<T>(key: string, initialValue: T) {
   const [storedValue, setStoredValue] = useState<T>(() => {
     try {
       const item = window.localStorage.getItem(key);
-      return item ? JSON.parse(item) : initialValue;
+      return item ? (JSON.parse(item) as T) : initialValue;
     } catch (error) {
-      console.error(`Error reading localStorage key "${key}":`, error);
+      console.error(`Erreur de lecture de la clé localStorage « ${key} » :`, error);
       return initialValue;
     }
   });
 
-  const setValue = (value: T | ((val: T) => T)) => {
-    try {
-      const valueToStore = value instanceof Function ? value(storedValue) : value;
-      setStoredValue(valueToStore);
-      window.localStorage.setItem(key, JSON.stringify(valueToStore));
-    } catch (error) {
-      console.error(`Error setting localStorage key "${key}":`, error);
-    }
-  };
+  // Keep the latest value available to the stable setter so functional updates
+  // always apply on top of the current state, even from async callbacks.
+  const valueRef = useRef(storedValue);
+  valueRef.current = storedValue;
+
+  const setValue = useCallback(
+    (value: T | ((val: T) => T)) => {
+      const nextValue =
+        typeof value === 'function' ? (value as (val: T) => T)(valueRef.current) : value;
+
+      valueRef.current = nextValue;
+      setStoredValue(nextValue);
+
+      try {
+        window.localStorage.setItem(key, JSON.stringify(nextValue));
+      } catch (error) {
+        console.error(`Erreur d'écriture de la clé localStorage « ${key} » :`, error);
+      }
+    },
+    [key]
+  );
 
   return [storedValue, setValue] as const;
 }

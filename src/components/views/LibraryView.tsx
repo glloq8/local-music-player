@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Search, Grid, List } from 'lucide-react';
 import { Track } from '../../types/music';
 import { AlbumGrid } from '../AlbumGrid';
@@ -14,22 +14,28 @@ interface LibraryViewProps {
   likedSongs: string[];
   onToggleLike: (trackId: string) => void;
   onAlbumSelect: (albumId: string) => void;
+  onArtistSelect: (artistName: string) => void;
+  selectedArtistName?: string;
+  albumCovers: Record<string, string>;
+  onSetAlbumCover: (albumId: string, coverArt: string) => void;
 }
 
 export function LibraryView({
   tracks,
-  currentTrack,
-  isPlaying,
   onTrackPlay,
-  onTogglePlayPause,
-  likedSongs,
-  onToggleLike,
   onAlbumSelect,
+  onArtistSelect,
+  selectedArtistName,
+  albumCovers,
+  onSetAlbumCover,
 }: LibraryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'albums' | 'tracks'>('albums');
 
-  const albums = useMemo(() => groupTracksByAlbum(tracks), [tracks]);
+  const albums = useMemo(
+    () => groupTracksByAlbum(tracks, albumCovers),
+    [tracks, albumCovers]
+  );
   const albumsByArtist = useMemo(() => groupAlbumsByArtist(albums), [albums]);
 
   const filteredAlbums = useMemo(() => {
@@ -47,7 +53,7 @@ export function LibraryView({
 
   const handlePlayAlbum = (album: any) => {
     if (album.tracks.length > 0) {
-      handleTrackPlay(album.tracks[0], album.tracks, 0);
+      onTrackPlay(album.tracks[0], album.tracks, 0);
     }
   };
 
@@ -55,12 +61,14 @@ export function LibraryView({
     <div className="flex h-full">
       <ArtistSidebar
         albumsByArtist={albumsByArtist}
+        selectedArtist={selectedArtistName}
         onAlbumSelect={handleAlbumClick}
+        onArtistSelect={onArtistSelect}
       />
       
       <div className="flex-1 p-6">
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-white mb-4">Your Library</h1>
+          <h1 className="text-3xl font-bold text-white mb-4">Ma bibliothèque</h1>
           
           {/* Search and View Controls */}
           <div className="flex items-center space-x-4 mb-6">
@@ -68,7 +76,7 @@ export function LibraryView({
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
               <input
                 type="text"
-                placeholder="Search albums or artists..."
+                placeholder="Rechercher des albums ou des artistes…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 bg-gray-800 border border-gray-700 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
@@ -78,6 +86,8 @@ export function LibraryView({
             <div className="flex items-center bg-gray-800 rounded-md">
               <button
                 onClick={() => setViewMode('albums')}
+                aria-label="Afficher les albums"
+                title="Afficher les albums"
                 className={`px-3 py-2 rounded-l-md transition-colors ${
                   viewMode === 'albums' ? 'bg-green-600 text-white' : 'text-gray-400 hover:text-white'
                 }`}
@@ -86,6 +96,8 @@ export function LibraryView({
               </button>
               <button
                 onClick={() => setViewMode('tracks')}
+                aria-label="Afficher les titres"
+                title="Afficher les titres"
                 className={`px-3 py-2 rounded-r-md transition-colors ${
                   viewMode === 'tracks' ? 'bg-green-600 text-white' : 'text-gray-400 hover:text-white'
                 }`}
@@ -107,15 +119,18 @@ export function LibraryView({
               albums={filteredAlbums}
               onAlbumClick={handleAlbumClick}
               onPlayAlbum={handlePlayAlbum}
+              onSetAlbumCover={onSetAlbumCover}
             />
           ) : (
             <div className="text-center py-12">
               <p className="text-gray-400 text-lg">
-                {searchQuery ? 'No albums match your search' : 'No albums in your library'}
+                {searchQuery
+                  ? 'Aucun album ne correspond à votre recherche'
+                  : 'Aucun album dans votre bibliothèque'}
               </p>
               {!searchQuery && (
                 <p className="text-gray-500 mt-2">
-                  Go to Settings to load your music folder
+                  Rendez-vous dans les Paramètres pour charger votre dossier de musique
                 </p>
               )}
             </div>

@@ -38,6 +38,8 @@ export interface MusicLibrary {
   playlists: Playlist[];
   likedSongs: string[];
   recentlyPlayed: string[];
+  /** Manually chosen artwork per album id (data URL). Overrides folder/ID3 artwork. */
+  albumCovers: Record<string, string>;
 }
 
 export interface Album {
@@ -49,4 +51,4 @@ export interface Album {
   year?: number;
 }
 
-export type ViewType = 'home' | 'library' | 'liked' | 'settings' | 'playlist' | 'album';
+export type ViewType = 'home' | 'library' | 'liked' | 'settings' | 'playlist' | 'album' | 'artist';

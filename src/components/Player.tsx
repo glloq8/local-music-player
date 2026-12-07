@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   Play,
   Pause,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { PlayerState } from '../types/music';
 import { formatTime } from '../utils/audioUtils';
+import { CoverArt } from './CoverArt';
 
 interface PlayerProps {
   playerState: PlayerState;
@@ -25,6 +25,7 @@ interface PlayerProps {
   onToggleRepeat: () => void;
   likedSongs: string[];
   onToggleLike: (trackId: string) => void;
+  coverArt?: string;
 }
 
 export function Player({
@@ -39,13 +40,14 @@ export function Player({
   onToggleRepeat,
   likedSongs,
   onToggleLike,
+  coverArt,
 }: PlayerProps) {
   const { currentTrack, isPlaying, currentTime, duration, volume, isMuted, isShuffled, repeatMode } = playerState;
 
   if (!currentTrack) {
     return (
       <div className="h-20 bg-gray-900 border-t border-gray-800 flex items-center justify-center">
-        <p className="text-gray-400">No track selected</p>
+        <p className="text-gray-400">Aucun titre sélectionné</p>
       </div>
     );
   }
@@ -72,10 +74,17 @@ export function Player({
     <div className="h-20 bg-gray-900 border-t border-gray-800 px-4 flex items-center justify-between">
       {/* Current Track Info */}
       <div className="flex items-center space-x-4 w-1/4 min-w-0">
-        <div className="w-12 h-12 bg-gray-700 rounded flex items-center justify-center">
-          <span className="text-xs font-bold text-gray-300">
-            {currentTrack.title.charAt(0).toUpperCase()}
-          </span>
+        <div className="w-12 h-12 bg-gray-700 rounded overflow-hidden flex items-center justify-center">
+          <CoverArt
+            src={coverArt}
+            alt={`Pochette de ${currentTrack.album}`}
+            className="w-full h-full object-cover"
+            fallback={
+              <span className="text-xs font-bold text-gray-300">
+                {currentTrack.title.charAt(0).toUpperCase()}
+              </span>
+            }
+          />
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium text-white truncate">

@@ -1,4 +1,3 @@
-import React from 'react';
 import { Heart } from 'lucide-react';
 import { Track } from '../../types/music';
 import { TrackList } from '../TrackList';
@@ -33,9 +32,9 @@ export function LikedSongsView({
         </div>
         <div>
           <p className="text-sm font-medium text-white uppercase tracking-wider">Playlist</p>
-          <h1 className="text-6xl font-bold text-white mb-4">Liked Songs</h1>
+          <h1 className="text-6xl font-bold text-white mb-4">Titres aimés</h1>
           <p className="text-gray-400">
-            {likedTracks.length} {likedTracks.length === 1 ? 'song' : 'songs'}
+            {likedTracks.length} {likedTracks.length === 1 ? 'titre' : 'titres'}
           </p>
         </div>
       </div>
@@ -55,9 +54,10 @@ export function LikedSongsView({
       ) : (
         <div className="text-center py-12">
           <Heart className="w-16 h-16 text-gray-600 mx-auto mb-4" />
-          <p className="text-gray-400 text-lg mb-2">No liked songs yet</p>
+          <p className="text-gray-400 text-lg mb-2">Aucun titre aimé pour le moment</p>
           <p className="text-gray-500">
-            Songs you like will appear here. Click the heart icon next to any song to add it to your liked songs.
+            Les titres que vous aimez apparaîtront ici. Cliquez sur le cœur à côté d’un titre pour
+            l’ajouter à vos titres aimés.
           </p>
         </div>
       )}
