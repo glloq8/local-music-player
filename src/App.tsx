@@ -15,7 +15,14 @@ import { useLocalStorage } from './hooks/useLocalStorage';
 import { QueueActionsProvider } from './contexts/QueueActionsContext';
 import { Track, Playlist, ViewType, MusicLibrary, Album } from './types/music';
 import { getAlbumId, groupTracksByAlbum } from './utils/albumUtils';
-import { deleteAudioFiles, getAudioFile, saveAudioFile } from './utils/audioStore';
+import { clearAudioFiles, deleteAudioFiles, getAudioFile, saveAudioFile } from './utils/audioStore';
+import {
+  BackupProgressCallback,
+  createTrackFromBackup,
+  exportLibraryBackup,
+  ImportMode,
+  readLibraryBackup,
+} from './utils/backup';
 
 const BASE_VIEWS: ViewType[] = ['home', 'library', 'liked', 'settings', 'queue'];
 
@@ -73,6 +80,17 @@ function shuffleTracks<T>(items: T[]): T[] {
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
+}
+
+/** Merges imported playlists by id; imported entries win over local ones. */
+function mergePlaylists(current: Playlist[], incoming: Playlist[]): Playlist[] {
+  const byId = new Map(current.map((playlist) => [playlist.id, playlist]));
+  incoming.forEach((playlist) => byId.set(playlist.id, playlist));
+  return Array.from(byId.values());
+}
+
+function uniqueIds(ids: string[]): string[] {
+  return Array.from(new Set(ids));
 }
 
 function App() {
@@ -225,6 +243,114 @@ function App() {
 
     return { added, updated };
   }, [setMusicLibrary]);
+
+  const handleExportBackup = useCallback(
+    (includeAudio: boolean, onProgress?: BackupProgressCallback) =>
+      exportLibraryBackup(musicLibrary, { includeAudio, onProgress }),
+    [musicLibrary]
+  );
+
+  const handleImportBackup = useCallback(
+    async (file: File, mode: ImportMode, onProgress?: BackupProgressCallback) => {
+      const { manifest, audioByTrackId } = await readLibraryBackup(file, onProgress);
+
+      // Starting from scratch in replace mode avoids keeping stale audio copies.
+      if (mode === 'replace') {
+        await clearAudioFiles();
+      }
+
+      for (const [trackId, blob] of audioByTrackId) {
+        await saveAudioFile(trackId, blob);
+      }
+
+      const importedTracks = manifest.tracks.map((backupTrack) =>
+        createTrackFromBackup(backupTrack, audioByTrackId.get(backupTrack.id))
+      );
+
+      const existingIds = new Set(musicLibrary.tracks.map((track) => track.id));
+      const added = importedTracks.filter((track) => !existingIds.has(track.id)).length;
+      const updated = importedTracks.length - added;
+
+      setMusicLibrary((prev) => {
+        const byId = new Map<string, Track>();
+        if (mode === 'merge') {
+          prev.tracks.forEach((track) => byId.set(track.id, track));
+        }
+
+        importedTracks.forEach((track) => {
+          const existing = byId.get(track.id);
+          if (!existing) {
+            byId.set(track.id, track);
+            return;
+          }
+
+          // Keep locally playable audio when the backup only carries metadata.
+          const keepLocalAudio = !audioByTrackId.has(track.id) && Boolean(existing.url);
+          byId.set(track.id, {
+            ...track,
+            url: keepLocalAudio ? existing.url : track.url,
+            file: keepLocalAudio ? existing.file : track.file,
+            coverArt: track.coverArt || existing.coverArt,
+          });
+        });
+
+        const albumCovers =
+          mode === 'replace'
+            ? { ...(manifest.albumCovers || {}) }
+            : { ...prev.albumCovers, ...(manifest.albumCovers || {}) };
+
+        const tracks = Array.from(byId.values()).map((track) => {
+          const cover = albumCovers[getAlbumId(track)];
+          return cover ? { ...track, coverArt: cover } : track;
+        });
+
+        return {
+          tracks,
+          playlists:
+            mode === 'replace'
+              ? manifest.playlists || []
+              : mergePlaylists(prev.playlists, manifest.playlists || []),
+          likedSongs:
+            mode === 'replace'
+              ? manifest.likedSongs || []
+              : uniqueIds([...prev.likedSongs, ...(manifest.likedSongs || [])]),
+          recentlyPlayed:
+            mode === 'replace'
+              ? manifest.recentlyPlayed || []
+              : uniqueIds([
+                  ...prev.recentlyPlayed,
+                  ...(manifest.recentlyPlayed || []),
+                ]).slice(0, 50),
+          albumCovers,
+        };
+      });
+
+      if (mode === 'replace') {
+        clearPlayback();
+        setSelectedAlbumId('');
+        setSelectedPlaylistId('');
+        setSelectedArtistName('');
+        setCurrentView('library');
+      }
+
+      const localPlayableIds = new Set(
+        musicLibrary.tracks.filter((track) => Boolean(track.url)).map((track) => track.id)
+      );
+      const withoutAudio = importedTracks.filter(
+        (track) => !track.url && !(mode === 'merge' && localPlayableIds.has(track.id))
+      ).length;
+
+      return {
+        trackCount: importedTracks.length,
+        added,
+        updated,
+        playlistCount: (manifest.playlists || []).length,
+        likedCount: (manifest.likedSongs || []).length,
+        withoutAudio,
+      };
+    },
+    [clearPlayback, musicLibrary, setMusicLibrary]
+  );
 
   const handleSetAlbumCover = useCallback((albumId: string, coverArt: string) => {
     setMusicLibrary(prev => ({
@@ -695,6 +821,10 @@ function App() {
           <SettingsView
             onLoadTracks={handleLoadTracks}
             tracksCount={musicLibrary.tracks.length}
+            playlistsCount={musicLibrary.playlists.length}
+            likedCount={musicLibrary.likedSongs.length}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
           />
         );
       case 'playlist':

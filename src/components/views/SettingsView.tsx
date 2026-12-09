@@ -1,20 +1,82 @@
 import React, { useRef, useState } from 'react';
-import { Folder, Upload, Info, Keyboard } from 'lucide-react';
+import { Folder, Upload, Info, Keyboard, DatabaseBackup, Download, FileUp, Save } from 'lucide-react';
 import { Track } from '../../types/music';
 import {
   getDirectoryPath,
   imageBlobToDataUrl,
   isCoverImageFile,
 } from '../../utils/imageUtils';
+import {
+  BackupExportResult,
+  BackupProgress,
+  BackupProgressCallback,
+  downloadBlob,
+  ImportMode,
+} from '../../utils/backup';
+
+export interface BackupImportSummary {
+  trackCount: number;
+  added: number;
+  updated: number;
+  playlistCount: number;
+  likedCount: number;
+  withoutAudio: number;
+}
 
 interface SettingsViewProps {
   onLoadTracks: (tracks: Track[]) => { added: number; updated: number };
   tracksCount: number;
+  playlistsCount: number;
+  likedCount: number;
+  onExportBackup: (
+    includeAudio: boolean,
+    onProgress?: BackupProgressCallback
+  ) => Promise<BackupExportResult>;
+  onImportBackup: (
+    file: File,
+    mode: ImportMode,
+    onProgress?: BackupProgressCallback
+  ) => Promise<BackupImportSummary>;
 }
 
-export function SettingsView({ onLoadTracks, tracksCount }: SettingsViewProps) {
+type BackupBusy = 'export' | 'import' | null;
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} o`;
+  const units = ['Ko', 'Mo', 'Go'];
+  let value = bytes / 1024;
+  let unit = 0;
+
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+
+  return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+}
+
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+export function SettingsView({
+  onLoadTracks,
+  tracksCount,
+  playlistsCount,
+  likedCount,
+  onExportBackup,
+  onImportBackup,
+}: SettingsViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const [scanMessage, setScanMessage] = useState<string | null>(null);
+
+  const [includeAudio, setIncludeAudio] = useState(true);
+  const [importMode, setImportMode] = useState<ImportMode>('merge');
+  const [busy, setBusy] = useState<BackupBusy>(null);
+  const [progress, setProgress] = useState<BackupProgress | null>(null);
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState(false);
 
   const handleFolderSelect = () => {
     if (fileInputRef.current) {
@@ -90,6 +152,101 @@ export function SettingsView({ onLoadTracks, tracksCount }: SettingsViewProps) {
     }
   };
 
+  const handleExportBackup = async () => {
+    setBusy('export');
+    setProgress(null);
+    setBackupError(false);
+    setBackupMessage('Préparation de la sauvegarde…');
+
+    try {
+      const result = await onExportBackup(includeAudio, setProgress);
+      downloadBlob(result.blob, result.fileName);
+
+      const audioLabel =
+        result.audioCount > 0
+          ? `${plural(result.audioCount, 'fichier')} audio (${formatBytes(result.blob.size)})`
+          : 'métadonnées uniquement';
+
+      let message =
+        `Sauvegarde exportée : ${plural(result.trackCount, 'titre')}, ` +
+        `${plural(result.playlistCount, 'playlist')}, ` +
+        `${plural(result.likedCount, 'titre')} ${result.likedCount === 1 ? 'aimé' : 'aimés'}, ${audioLabel}.`;
+
+      if (includeAudio && result.audioCount < result.trackCount) {
+        message +=
+          result.audioCount === 0
+            ? ' Aucun fichier audio n’a pu être inclus : rescannez votre dossier musical si nécessaire.'
+            : ` ${plural(result.trackCount - result.audioCount, 'titre')} sans fichier audio : rescannez votre dossier musical si nécessaire.`;
+      }
+
+      setBackupMessage(message);
+    } catch (error) {
+      console.error('Erreur lors de l’export de la sauvegarde :', error);
+      setBackupError(true);
+      setBackupMessage(
+        `Échec de l’export : ${error instanceof Error ? error.message : 'erreur inconnue'}.`
+      );
+    } finally {
+      setBusy(null);
+      setProgress(null);
+    }
+  };
+
+  const handleImportSelect = () => {
+    if (importInputRef.current) {
+      importInputRef.current.click();
+    }
+  };
+
+  const handleImportChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (importMode === 'replace' && tracksCount > 0) {
+      const confirmed = window.confirm(
+        `Remplacer votre bibliothèque actuelle (${plural(tracksCount, 'titre')}) par le contenu de cette sauvegarde ?`
+      );
+      if (!confirmed) return;
+    }
+
+    setBusy('import');
+    setProgress(null);
+    setBackupError(false);
+    setBackupMessage('Lecture de la sauvegarde…');
+
+    try {
+      const result = await onImportBackup(file, importMode, setProgress);
+
+      let message =
+        `Import terminé : ${plural(result.trackCount, 'titre')} ` +
+        `(${result.added} nouveau${result.added === 1 ? '' : 'x'}, ` +
+        `${result.updated} mis à jour), ${plural(result.playlistCount, 'playlist')}, ` +
+        `${plural(result.likedCount, 'titre')} ${result.likedCount === 1 ? 'aimé' : 'aimés'}.`;
+
+      if (result.withoutAudio > 0) {
+        message += ` ${plural(result.withoutAudio, 'titre')} sans fichier audio : rescannez votre dossier musical pour les rendre lisibles.`;
+      }
+
+      setBackupMessage(message);
+    } catch (error) {
+      console.error('Erreur lors de l’import de la sauvegarde :', error);
+      setBackupError(true);
+      setBackupMessage(
+        `Import impossible : ${error instanceof Error ? error.message : 'erreur inconnue'}.`
+      );
+    } finally {
+      setBusy(null);
+      setProgress(null);
+    }
+  };
+
+  const isBusy = busy !== null;
+  const progressPercent =
+    progress && progress.total > 0
+      ? Math.min(100, Math.round((progress.current / progress.total) * 100))
+      : 0;
+
   return (
     <div className="p-6 max-w-4xl">
       <h1 className="text-3xl font-bold text-white mb-8">Paramètres</h1>
@@ -137,6 +294,149 @@ export function SettingsView({ onLoadTracks, tracksCount }: SettingsViewProps) {
             directory=""
           />
         </div>
+      </div>
+
+      {/* Backup & restore */}
+      <div className="bg-gray-900 rounded-lg p-6 mb-6">
+        <h2 className="text-xl font-semibold text-white mb-2 flex items-center">
+          <DatabaseBackup className="w-5 h-5 mr-2" />
+          Sauvegarde et restauration
+        </h2>
+
+        <p className="text-sm text-gray-400 mb-4">
+          Exportez votre bibliothèque dans un fichier, puis importez-la dans un autre navigateur.
+          La sauvegarde conserve les titres, albums, artistes, pochettes, playlists et titres aimés.
+        </p>
+
+        <p className="text-xs text-gray-500 mb-4">
+          {plural(tracksCount, 'titre')} • {plural(playlistsCount, 'playlist')} •{' '}
+          {plural(likedCount, 'titre')} {likedCount === 1 ? 'aimé' : 'aimés'}
+        </p>
+
+        <label
+          htmlFor="backup-include-audio"
+          className={`flex items-start gap-3 p-3 rounded-lg bg-gray-800/70 mb-4 ${
+            isBusy ? 'opacity-60' : 'cursor-pointer'
+          }`}
+        >
+          <input
+            id="backup-include-audio"
+            type="checkbox"
+            checked={includeAudio}
+            onChange={(event) => setIncludeAudio(event.target.checked)}
+            disabled={isBusy}
+            className="mt-1 accent-green-500"
+          />
+          <span>
+            <span className="block text-sm font-medium text-white">
+              Inclure les fichiers audio
+            </span>
+            <span className="block text-xs text-gray-400">
+              Sauvegarde complète, plus volumineuse, mais immédiatement lisible dans l’autre
+              navigateur. Sans cette option, il faudra rescanner le dossier musical après l’import
+              pour pouvoir écouter la musique.
+            </span>
+          </span>
+        </label>
+
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={handleExportBackup}
+            disabled={isBusy || tracksCount === 0}
+            className="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed text-white rounded-md transition-colors flex items-center space-x-2"
+          >
+            <Download className="w-4 h-4" />
+            <span>{busy === 'export' ? 'Export en cours…' : 'Exporter la bibliothèque'}</span>
+          </button>
+
+          <button
+            onClick={handleImportSelect}
+            disabled={isBusy}
+            className="px-4 py-2 bg-gray-800 hover:bg-gray-700 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white rounded-md transition-colors flex items-center space-x-2 border border-gray-700"
+          >
+            <FileUp className="w-4 h-4" />
+            <span>{busy === 'import' ? 'Import en cours…' : 'Importer une sauvegarde'}</span>
+          </button>
+
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".glloqify,.zip,application/zip"
+            onChange={handleImportChange}
+            className="hidden"
+          />
+        </div>
+
+        <fieldset className="mt-5" disabled={isBusy}>
+          <legend className="text-sm text-gray-300 mb-2">Mode d’import</legend>
+          <div className="space-y-2">
+            <label className="flex items-start gap-3 text-sm text-gray-300">
+              <input
+                type="radio"
+                name="backup-import-mode"
+                value="merge"
+                checked={importMode === 'merge'}
+                onChange={() => setImportMode('merge')}
+                className="mt-1 accent-green-500"
+              />
+              <span>
+                <span className="font-medium text-white">Fusionner</span> — ajoute les titres et
+                playlists manquants, sans créer de doublons.
+              </span>
+            </label>
+            <label className="flex items-start gap-3 text-sm text-gray-300">
+              <input
+                type="radio"
+                name="backup-import-mode"
+                value="replace"
+                checked={importMode === 'replace'}
+                onChange={() => setImportMode('replace')}
+                className="mt-1 accent-green-500"
+              />
+              <span>
+                <span className="font-medium text-white">Remplacer</span> — efface la bibliothèque
+                actuelle avant d’importer la sauvegarde.
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        {progress && (
+          <div className="mt-4">
+            <div className="flex items-center justify-between text-xs text-gray-400 mb-1 gap-3">
+              <span className="truncate">
+                {progress.phase === 'reading' ? 'Lecture' : 'Écriture'} — {progress.label}
+              </span>
+              <span className="whitespace-nowrap">
+                {progress.current} / {progress.total}
+              </span>
+            </div>
+            <div
+              className="h-1.5 bg-gray-800 rounded overflow-hidden"
+              role="progressbar"
+              aria-label="Progression de la sauvegarde"
+              aria-valuemin={0}
+              aria-valuemax={progress.total}
+              aria-valuenow={progress.current}
+            >
+              <div
+                className="h-full bg-green-500 transition-all"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        <p
+          role="status"
+          aria-live="polite"
+          className={`mt-4 text-sm ${
+            backupError ? 'text-red-400' : backupMessage ? 'text-green-400' : 'text-gray-400'
+          }`}
+        >
+          {backupMessage ||
+            'Le fichier exporté porte l’extension .glloqify. Conservez-le en lieu sûr : il contient votre bibliothèque.'}
+        </p>
       </div>
 
       {/* Keyboard shortcuts */}
@@ -211,6 +511,15 @@ export function SettingsView({ onLoadTracks, tracksCount }: SettingsViewProps) {
             « Artiste - Titre » sont analysés automatiquement. La pochette est lue depuis les tags ID3
             intégrés ou depuis cover.jpg / folder.jpg / front.jpg dans chaque dossier d’album. Vous
             pouvez aussi changer la pochette d’un album depuis la Bibliothèque ou la vue Album.
+          </p>
+        </div>
+
+        <div className="mt-4 p-3 bg-gray-800/60 border border-gray-700 rounded flex items-start gap-3">
+          <Save className="w-5 h-5 text-gray-400 flex-shrink-0 mt-0.5" />
+          <p className="text-gray-300 text-sm">
+            <strong className="text-white">Sauvegarde :</strong> le fichier .glloqify peut être
+            importé sur n’importe quel navigateur ou ordinateur. Les fichiers MP3 d’origine ne sont
+            jamais modifiés ni supprimés.
           </p>
         </div>
       </div>
