@@ -329,6 +329,133 @@ export function useAudioPlayer(tracks: Track[] = [], tracksReady = true) {
     }
   }, [playerState.queue, playerState.queueIndex, playerState.repeatMode, playTrack]);
 
+  /** Stop playback and empty the whole queue. */
+  const stopPlayback = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    }
+
+    setPlayerState(prev => ({
+      ...prev,
+      currentTrack: null,
+      isPlaying: false,
+      currentTime: 0,
+      duration: 0,
+      queue: [],
+      queueIndex: -1,
+    }));
+  }, []);
+
+  /**
+   * Add a track to the queue. When `playNext` is true it is inserted right
+   * after the current track, otherwise it is appended at the end.
+   */
+  const addToQueue = useCallback((track: Track, playNext = false) => {
+    const state = playerStateRef.current;
+
+    // Nothing is playing yet: start this track immediately.
+    if (!state.currentTrack) {
+      playTrack(track, [track], 0);
+      return;
+    }
+
+    setPlayerState(prev => {
+      const queue = [...prev.queue];
+      const insertIndex = playNext
+        ? Math.min(prev.queueIndex + 1, queue.length)
+        : queue.length;
+      queue.splice(insertIndex, 0, track);
+      return { ...prev, queue };
+    });
+  }, [playTrack]);
+
+  /** Remove the queue entry at `index`; advances playback if it was the current one. */
+  const removeFromQueue = useCallback((index: number) => {
+    const state = playerStateRef.current;
+    const audio = audioRef.current;
+    if (!audio || index < 0 || index >= state.queue.length) return;
+
+    if (index === state.queueIndex) {
+      const newQueue = state.queue.filter((_, i) => i !== index);
+
+      if (newQueue.length === 0) {
+        stopPlayback();
+        return;
+      }
+
+      const nextIndex = Math.min(index, newQueue.length - 1);
+      const nextTrack = newQueue[nextIndex];
+
+      audio.src = nextTrack.url;
+      audio.load();
+      if (state.isPlaying) {
+        audio.play().catch(console.error);
+      }
+
+      setPlayerState(prev => ({
+        ...prev,
+        currentTrack: nextTrack,
+        queue: newQueue,
+        queueIndex: nextIndex,
+        currentTime: 0,
+        duration: nextTrack.duration || 0,
+        isPlaying: state.isPlaying,
+      }));
+      return;
+    }
+
+    setPlayerState(prev => {
+      const queue = prev.queue.filter((_, i) => i !== index);
+      return {
+        ...prev,
+        queue,
+        queueIndex: index < prev.queueIndex ? prev.queueIndex - 1 : prev.queueIndex,
+      };
+    });
+  }, [stopPlayback]);
+
+  /** Move a queue entry (drag & drop / move buttons), keeping the current index in sync. */
+  const moveQueueItem = useCallback((from: number, to: number) => {
+    setPlayerState(prev => {
+      if (
+        from === to ||
+        from < 0 ||
+        to < 0 ||
+        from >= prev.queue.length ||
+        to >= prev.queue.length
+      ) {
+        return prev;
+      }
+
+      const queue = [...prev.queue];
+      const [moved] = queue.splice(from, 1);
+      queue.splice(to, 0, moved);
+
+      let queueIndex = prev.queueIndex;
+      if (prev.queueIndex === from) {
+        queueIndex = to;
+      } else if (from < prev.queueIndex && to >= prev.queueIndex) {
+        queueIndex -= 1;
+      } else if (from > prev.queueIndex && to <= prev.queueIndex) {
+        queueIndex += 1;
+      }
+
+      return { ...prev, queue, queueIndex };
+    });
+  }, []);
+
+  /** Empty the queue but keep the current track playing. */
+  const clearQueue = useCallback(() => {
+    setPlayerState(prev => ({
+      ...prev,
+      queue: prev.currentTrack ? [prev.currentTrack] : [],
+      queueIndex: prev.currentTrack ? 0 : -1,
+    }));
+  }, []);
+
   const seekTo = useCallback((time: number) => {
     if (!audioRef.current) return;
     
@@ -379,24 +506,7 @@ export function useAudioPlayer(tracks: Track[] = [], tracksReady = true) {
     }));
   }, []);
 
-  const clearPlayback = useCallback(() => {
-    const audio = audioRef.current;
-    if (audio) {
-      audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
-    }
-
-    setPlayerState(prev => ({
-      ...prev,
-      currentTrack: null,
-      isPlaying: false,
-      currentTime: 0,
-      duration: 0,
-      queue: [],
-      queueIndex: -1,
-    }));
-  }, []);
+  const clearPlayback = stopPlayback;
 
   return {
     playerState,
@@ -409,6 +519,10 @@ export function useAudioPlayer(tracks: Track[] = [], tracksReady = true) {
     toggleMute,
     toggleShuffle,
     toggleRepeat,
+    addToQueue,
+    removeFromQueue,
+    moveQueueItem,
+    clearQueue,
     clearPlayback,
   };
 }

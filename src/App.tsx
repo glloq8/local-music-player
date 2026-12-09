@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Player } from './components/Player';
 import { HomeView } from './components/views/HomeView';
@@ -9,13 +9,22 @@ import { PlaylistView } from './components/views/PlaylistView';
 import { AlbumView } from './components/views/AlbumView';
 import { ArtistView } from './components/views/ArtistView';
 import { NowPlayingView } from './components/views/NowPlayingView';
+import { SearchDialog } from './components/SearchDialog';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { QueueActionsProvider } from './contexts/QueueActionsContext';
 import { Track, Playlist, ViewType, MusicLibrary, Album } from './types/music';
 import { getAlbumId, groupTracksByAlbum } from './utils/albumUtils';
 import { deleteAudioFiles, getAudioFile, saveAudioFile } from './utils/audioStore';
 
 const BASE_VIEWS: ViewType[] = ['home', 'library', 'liked', 'settings', 'queue'];
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName.toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
+  return target.isContentEditable;
+}
 
 interface Route {
   view: ViewType;
@@ -74,6 +83,7 @@ function App() {
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>(initialRoute.albumId);
   const [selectedArtistName, setSelectedArtistName] = useState<string>(initialRoute.artistName);
   const [tracksReady, setTracksReady] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   
   const [musicLibrary, setMusicLibrary] = useLocalStorage<MusicLibrary>('musicLibrary', {
     tracks: [],
@@ -96,8 +106,23 @@ function App() {
     toggleMute,
     toggleShuffle,
     toggleRepeat,
+    addToQueue,
+    removeFromQueue,
+    moveQueueItem,
+    clearQueue,
     clearPlayback,
   } = useAudioPlayer(musicLibrary.tracks, tracksReady);
+
+  const playerStateRef = useRef(playerState);
+  playerStateRef.current = playerState;
+
+  const queueActions = useMemo(
+    () => ({
+      playNext: (track: Track) => addToQueue(track, true),
+      addToQueue: (track: Track) => addToQueue(track, false),
+    }),
+    [addToQueue]
+  );
 
   // Restore the audio files saved in IndexedDB and attach fresh object URLs.
   useEffect(() => {
@@ -329,6 +354,11 @@ function App() {
     setCurrentView('artist');
   }, []);
 
+  const handlePlaylistSelect = useCallback((playlistId: string) => {
+    setSelectedPlaylistId(playlistId);
+    setCurrentView('playlist');
+  }, []);
+
   const handlePlayAlbum = useCallback((album: Album) => {
     if (album.tracks.length > 0) {
       handleTrackPlay(album.tracks[0], album.tracks, 0);
@@ -375,6 +405,27 @@ function App() {
     }));
   }, [setMusicLibrary]);
 
+  const handleSaveQueueAsPlaylist = useCallback(() => {
+    if (playerState.queue.length === 0) return;
+
+    const defaultName = `File d’attente - ${new Date().toLocaleDateString('fr-FR')}`;
+    const name = window.prompt('Nom de la playlist :', defaultName);
+    if (!name) return;
+
+    const newPlaylist: Playlist = {
+      id: `playlist-${Date.now()}`,
+      name,
+      tracks: playerState.queue.map((track) => track.id),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    setMusicLibrary(prev => ({
+      ...prev,
+      playlists: [...prev.playlists, newPlaylist],
+    }));
+  }, [playerState.queue, setMusicLibrary]);
+
   const recentTracks = musicLibrary.tracks
     .filter(track => musicLibrary.recentlyPlayed.includes(track.id))
     .sort(
@@ -405,6 +456,196 @@ function App() {
 
     document.title = defaultTitle;
   }, [playerState.currentTrack]);
+
+  // Media Session: expose current track/controls to the OS and media keys.
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+
+    const track = playerState.currentTrack;
+    if (!track) {
+      navigator.mediaSession.metadata = null;
+      navigator.mediaSession.playbackState = 'none';
+      return;
+    }
+
+    const artwork: MediaImage[] = [];
+    if (currentTrackCover) {
+      artwork.push({ src: currentTrackCover, sizes: '512x512' });
+    }
+
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      artwork,
+    });
+    navigator.mediaSession.playbackState = playerState.isPlaying ? 'playing' : 'paused';
+  }, [playerState.currentTrack, playerState.isPlaying, currentTrackCover]);
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || typeof navigator.mediaSession.setActionHandler !== 'function') {
+      return;
+    }
+
+    const bind = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+        // Some actions are not supported by every browser.
+      }
+    };
+
+    bind('play', () => {
+      if (!playerStateRef.current.isPlaying) togglePlayPause();
+    });
+    bind('pause', () => {
+      if (playerStateRef.current.isPlaying) togglePlayPause();
+    });
+    bind('previoustrack', () => playPrevious());
+    bind('nexttrack', () => playNext());
+    bind('seekto', (details) => {
+      if (typeof details.seekTime === 'number') {
+        seekTo(details.seekTime);
+      }
+    });
+    bind('seekbackward', (details) => {
+      const offset = details.seekOffset ?? 10;
+      const state = playerStateRef.current;
+      seekTo(Math.max(0, state.currentTime - offset));
+    });
+    bind('seekforward', (details) => {
+      const offset = details.seekOffset ?? 10;
+      const state = playerStateRef.current;
+      seekTo(Math.min(state.duration || Infinity, state.currentTime + offset));
+    });
+
+    return () => {
+      (['play', 'pause', 'previoustrack', 'nexttrack', 'seekto', 'seekbackward', 'seekforward'] as MediaSessionAction[]).forEach((action) => bind(action, null));
+    };
+  }, [togglePlayPause, playPrevious, playNext, seekTo]);
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || typeof navigator.mediaSession.setPositionState !== 'function') {
+      return;
+    }
+    if (!playerState.currentTrack || !Number.isFinite(playerState.duration) || playerState.duration <= 0) {
+      return;
+    }
+
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: playerState.duration,
+        playbackRate: 1,
+        position: Math.min(playerState.currentTime, playerState.duration),
+      });
+    } catch {
+      // Ignore invalid position state updates.
+    }
+  }, [playerState.currentTrack, playerState.currentTime, playerState.duration]);
+
+  // Keyboard shortcuts (ignored while typing in form fields).
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || isEditableTarget(event.target)) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      const state = playerStateRef.current;
+      const key = event.key.toLowerCase();
+
+      switch (key) {
+        case ' ':
+        case 'k':
+          event.preventDefault();
+          togglePlayPause();
+          break;
+        case 'arrowleft':
+          event.preventDefault();
+          if (event.shiftKey) {
+            playPrevious();
+          } else {
+            seekTo(Math.max(0, state.currentTime - 5));
+          }
+          break;
+        case 'arrowright':
+          event.preventDefault();
+          if (event.shiftKey) {
+            playNext();
+          } else {
+            seekTo(Math.min(state.duration || Infinity, state.currentTime + 5));
+          }
+          break;
+        case 'arrowup':
+          event.preventDefault();
+          setVolume(Math.min(1, state.volume + 0.05));
+          break;
+        case 'arrowdown':
+          event.preventDefault();
+          setVolume(Math.max(0, state.volume - 0.05));
+          break;
+        case 'j':
+          event.preventDefault();
+          seekTo(Math.max(0, state.currentTime - 10));
+          break;
+        case 'l':
+          event.preventDefault();
+          seekTo(Math.min(state.duration || Infinity, state.currentTime + 10));
+          break;
+        case 'm':
+          event.preventDefault();
+          toggleMute();
+          break;
+        case 's':
+          event.preventDefault();
+          toggleShuffle();
+          break;
+        case 'r':
+          event.preventDefault();
+          toggleRepeat();
+          break;
+        case 'n':
+          event.preventDefault();
+          playNext();
+          break;
+        case 'p':
+          event.preventDefault();
+          playPrevious();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [togglePlayPause, playPrevious, playNext, seekTo, setVolume, toggleMute, toggleShuffle, toggleRepeat]);
+
+  // Global search shortcut: Ctrl/Cmd+K or "/" (when not typing in a field).
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setIsSearchOpen(true);
+        return;
+      }
+
+      if (
+        event.key === '/' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !isEditableTarget(event.target)
+      ) {
+        event.preventDefault();
+        setIsSearchOpen(true);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const renderCurrentView = () => {
     switch (currentView) {
@@ -517,12 +758,17 @@ function App() {
         return (
           <NowPlayingView
             queue={playerState.queue}
+            currentIndex={playerState.queueIndex}
             currentTrack={playerState.currentTrack}
             isPlaying={playerState.isPlaying}
             onTrackPlay={handleTrackPlay}
             onTogglePlayPause={togglePlayPause}
             likedSongs={musicLibrary.likedSongs}
             onToggleLike={handleToggleLike}
+            onRemoveFromQueue={removeFromQueue}
+            onMoveQueueItem={moveQueueItem}
+            onClearQueue={clearQueue}
+            onSaveQueueAsPlaylist={handleSaveQueueAsPlaylist}
           />
         );
       default:
@@ -531,38 +777,53 @@ function App() {
   };
 
   return (
-    <div className="h-screen bg-black text-white flex flex-col">
-      <div className="flex-1 flex overflow-hidden">
-        <Sidebar
-          currentView={currentView}
-          onViewChange={setCurrentView}
-          playlists={musicLibrary.playlists}
-          onCreatePlaylist={handleCreatePlaylist}
-          selectedPlaylistId={selectedPlaylistId}
-          onSelectPlaylist={setSelectedPlaylistId}
+    <QueueActionsProvider value={queueActions}>
+      <div className="h-screen bg-black text-white flex flex-col">
+        <div className="flex-1 flex overflow-hidden">
+          <Sidebar
+            currentView={currentView}
+            onViewChange={setCurrentView}
+            playlists={musicLibrary.playlists}
+            onCreatePlaylist={handleCreatePlaylist}
+            selectedPlaylistId={selectedPlaylistId}
+            onSelectPlaylist={setSelectedPlaylistId}
+            onOpenSearch={() => setIsSearchOpen(true)}
+          />
+
+          <main className="flex-1 overflow-y-auto bg-gradient-to-b from-gray-900 to-black">
+            {renderCurrentView()}
+          </main>
+        </div>
+
+        <Player
+          playerState={playerState}
+          onTogglePlayPause={togglePlayPause}
+          onPlayNext={playNext}
+          onPlayPrevious={playPrevious}
+          onSeek={seekTo}
+          onVolumeChange={setVolume}
+          onToggleMute={toggleMute}
+          onToggleShuffle={toggleShuffle}
+          onToggleRepeat={toggleRepeat}
+          likedSongs={musicLibrary.likedSongs}
+          onToggleLike={handleToggleLike}
+          coverArt={currentTrackCover}
+          onOpenQueue={() => setCurrentView('queue')}
         />
-        
-        <main className="flex-1 overflow-y-auto bg-gradient-to-b from-gray-900 to-black">
-          {renderCurrentView()}
-        </main>
+
+        <SearchDialog
+          open={isSearchOpen}
+          onClose={() => setIsSearchOpen(false)}
+          tracks={musicLibrary.tracks}
+          albums={albums}
+          playlists={musicLibrary.playlists}
+          onPlayTrack={handleTrackPlay}
+          onSelectAlbum={handleAlbumSelect}
+          onSelectArtist={handleArtistSelect}
+          onSelectPlaylist={handlePlaylistSelect}
+        />
       </div>
-      
-      <Player
-        playerState={playerState}
-        onTogglePlayPause={togglePlayPause}
-        onPlayNext={playNext}
-        onPlayPrevious={playPrevious}
-        onSeek={seekTo}
-        onVolumeChange={setVolume}
-        onToggleMute={toggleMute}
-        onToggleShuffle={toggleShuffle}
-        onToggleRepeat={toggleRepeat}
-        likedSongs={musicLibrary.likedSongs}
-        onToggleLike={handleToggleLike}
-        coverArt={currentTrackCover}
-        onOpenQueue={() => setCurrentView('queue')}
-      />
-    </div>
+    </QueueActionsProvider>
   );
 }
 

@@ -1,4 +1,4 @@
-import { Home, Library, Heart, Settings, Plus, Music, ListMusic } from 'lucide-react';
+import { Home, Library, Heart, Settings, Plus, Music, ListMusic, Search } from 'lucide-react';
 import { ViewType, Playlist } from '../types/music';
 
 interface SidebarProps {
@@ -8,6 +8,7 @@ interface SidebarProps {
   onCreatePlaylist: () => void;
   selectedPlaylistId?: string;
   onSelectPlaylist: (playlistId: string) => void;
+  onOpenSearch: () => void;
 }
 
 export function Sidebar({ 
@@ -16,7 +17,8 @@ export function Sidebar({
   playlists, 
   onCreatePlaylist,
   selectedPlaylistId,
-  onSelectPlaylist 
+  onSelectPlaylist,
+  onOpenSearch,
 }: SidebarProps) {
   const mainNavItems = [
     { id: 'home' as ViewType, icon: Home, label: 'Accueil' },
@@ -35,6 +37,18 @@ export function Sidebar({
           <span className="text-xl font-bold text-white">Lecteur de musique</span>
         </div>
       </div>
+
+      {/* Global search */}
+      <button
+        onClick={onOpenSearch}
+        className="mx-3 mb-4 flex items-center space-x-3 px-3 py-2 rounded-md bg-gray-900 text-sm text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+        aria-label="Rechercher dans la bibliothèque (Ctrl+K)"
+        title="Rechercher (Ctrl+K)"
+      >
+        <Search className="w-4 h-4 flex-shrink-0" />
+        <span>Rechercher</span>
+        <span className="ml-auto text-xs text-gray-500">Ctrl K</span>
+      </button>
 
       {/* Main Navigation */}
       <nav className="px-3">

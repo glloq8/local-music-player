@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Folder, Upload, Info } from 'lucide-react';
+import { Folder, Upload, Info, Keyboard } from 'lucide-react';
 import { Track } from '../../types/music';
 import {
   getDirectoryPath,
@@ -137,6 +137,42 @@ export function SettingsView({ onLoadTracks, tracksCount }: SettingsViewProps) {
             directory=""
           />
         </div>
+      </div>
+
+      {/* Keyboard shortcuts */}
+      <div className="bg-gray-900 rounded-lg p-6 mb-6">
+        <h2 className="text-xl font-semibold text-white mb-4 flex items-center">
+          <Keyboard className="w-5 h-5 mr-2" />
+          Raccourcis clavier
+        </h2>
+
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+          {[
+            ['Espace ou K', 'Lecture / pause'],
+            ['← / →', 'Reculer / avancer de 5 secondes'],
+            ['Maj + ← / →', 'Titre précédent / suivant'],
+            ['J / L', 'Reculer / avancer de 10 secondes'],
+            ['↑ / ↓', 'Changer le volume'],
+            ['M', 'Couper / rétablir le son'],
+            ['S', 'Lecture aléatoire'],
+            ['R', 'Mode de répétition'],
+            ['N / P', 'Titre suivant / précédent'],
+            ['Ctrl+K ou /', 'Ouvrir la recherche globale'],
+          ].map(([keys, description]) => (
+            <div key={keys} className="flex items-center justify-between gap-3 py-1">
+              <dt className="text-gray-400">{description}</dt>
+              <dd>
+                <kbd className="px-2 py-0.5 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200 whitespace-nowrap">
+                  {keys}
+                </kbd>
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        <p className="mt-4 text-xs text-gray-500">
+          Les raccourcis sont ignorés lorsque vous tapez dans un champ de texte.
+        </p>
       </div>
 
       {/* Instructions */}
